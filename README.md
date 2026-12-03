@@ -1,2 +1,7 @@
-# epps-klhr-2026
-Tes EPPS - Asesmen Non Teknis KLHR 2026 (Menuju KLHN2027)
+# Tes EPPS - ANT KLHR 2026 (Menuju KLHN 2027)
+
+Tautan peserta: https://is.gd/eppsklhr2026
+
+- 225 pasangan pernyataan, 15 kebutuhan, skala konsistensi 15 butir.
+- Hasil dikunci (kunci tim yang sama dengan Biodata KLHR) dan dikirim otomatis ke Apps Script lalu Google Sheet.
+- Ruang Asesor: buka #asesor atau ketuk logo Prof. Suryanto.
