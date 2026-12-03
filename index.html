@@ -648,7 +648,7 @@ S.m.enter=Date.now();
 function tick(){const now=Date.now(),k=LEVELS[S.lvl].key;const dt=Math.min(now-(S.m.enter||now),30*60e3);S.m.lt[k]=(S.m.lt[k]||0)+dt;S.m.enter=now}
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&!$('#vForm').hidden){S.m.blur=(S.m.blur||0)+1;const k=LEVELS[S.lvl].key;S.m.bl=S.m.bl||{};S.m.bl[k]=(S.m.bl[k]||0)+1;tick();saveDraft(true)}else S.m.enter=Date.now()});
 let saveT;
-function saveDraft(now){clearTimeout(saveT);const ok0=store.set(DRAFT_KEY,{a:S.a,r:S.r,lvl:S.lvl,max:S.max,done:S.done,m:S.m,ts:Date.now()});
+function saveDraft(now){if(window._wiped)return;clearTimeout(saveT);const ok0=store.set(DRAFT_KEY,{a:S.a,r:S.r,lvl:S.lvl,max:S.max,done:S.done,m:S.m,ts:Date.now()});
   if(now)return;saveT=setTimeout(()=>{const t=new Date().toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'});
     $('#saveTxt').textContent=ok0?('Tersimpan otomatis · '+t):'Draf tidak bisa disimpan di browser ini'},350)}
 const answered=()=>S.r.replace(/-/g,'').length;
@@ -741,8 +741,9 @@ card.addEventListener('submit',async e=>{e.preventDefault();const L=LEVELS[S.lvl
       toast(miss.length===1?'Nomor '+(miss[0]+1)+' belum dijawab':miss.length+' nomor belum dijawab (mulai nomor '+(miss[0]+1)+')');return}}
   if(S.lvl<LEVELS.length-1){const next=S.lvl+1,fresh=next>S.max;if(fresh)S.max=next;goLevel(next);
     if(fresh)showUnlock(LEVELS[next-1].badge,LEVELS[next].title+' terbuka')}
-  else{if(answered()<ITEMS.length){const i=S.r.indexOf('-');const lv=1+Math.floor(i/PER_POS);toast('Nomor '+(i+1)+' belum dijawab');goLevel(lv);return}
-    try{await finish()}catch(err){showInsecure()}}});
+  else{if(window._fin)return;if(answered()<ITEMS.length){const i=S.r.indexOf('-');const lv=1+Math.floor(i/PER_POS);toast('Nomor '+(i+1)+' belum dijawab');goLevel(lv);return}
+    window._fin=1;const sb=document.querySelector('#card .card-f .btn-p');if(sb){sb.disabled=true;sb.textContent='Mengunci hasil…'}
+    try{await finish()}catch(err){showInsecure();if(sb){sb.disabled=false;sb.textContent='Selesai & kirim hasil'}}finally{window._fin=0}}});
 function showInsecure(){toast('Browser ini belum bisa mengunci jawaban.');const c=$('#card');if(c.querySelector('.insec'))return;const d=document.createElement('div');d.className='ph-err insec';d.style.margin='0 28px 18px';d.innerHTML='Jawaban Anda aman tersimpan di HP ini, tetapi browser yang sedang dipakai belum bisa membuat kode terkunci. Buka tautan tes ini di <b>Chrome</b> (Android) atau <b>Safari</b> (iPhone), lalu tekan tombol Selesai lagi.';c.appendChild(d)}
 function showUnlock(t,s){$('#unlockT').textContent='Lencana "'+t+'" didapat!';$('#unlockS').textContent=s;const u=$('#unlock');u.classList.add('show');setTimeout(()=>u.classList.remove('show'),1700)}
 
@@ -787,7 +788,7 @@ $('#btnFile').addEventListener('click',()=>{const code=$('#codeBox').value;
 $('#codeBox').addEventListener('focus',e=>e.target.select());
 function armDanger(btn,fn){btn.onclick=()=>{if(btn.classList.contains('arm')){fn()}else{btn.classList.add('arm');const o=btn.textContent;btn.textContent='Yakin? Klik lagi';setTimeout(()=>{btn.classList.remove('arm');btn.textContent=o},3000)}}}
 armDanger($('#btnBack'),()=>{S.done=false;saveDraft();show('vForm');goLevel(1);toast('Kode lama Anda tetap tersimpan. Selesaikan lagi untuk memperbarui.')});
-armDanger($('#btnWipe'),()=>{try{[DRAFT_KEY,CODE_KEY,SENT_KEY].forEach(k=>localStorage.removeItem(k))}catch(e){}location.reload()});
+armDanger($('#btnWipe'),()=>{window._wiped=1;clearTimeout(saveT);try{[DRAFT_KEY,CODE_KEY,SENT_KEY].forEach(k=>localStorage.removeItem(k))}catch(e){}location.replace(location.pathname)});
 function renderBanner(){const c=savedCode(),b=$('#codeBanner');
   if(c&&!S.done){b.className='codebanner';b.hidden=false;
     b.innerHTML=`<span><b>Kode hasil Anda masih tersimpan</b> (dibuat ${esc(fmtTime(c.ts))}).</span><button type="button" class="btn btn-ok btn-sm" id="btnShowCode">Lihat status hasil</button>`;
@@ -970,7 +971,9 @@ async function autoSend(code,manual){if(!SUBMIT_URL||!code||autoBusy)return;
   autoBusy=true;autoUI('wait','⏳ <b>Menyimpan hasil Anda ke server asesor…</b> Jangan tutup halaman ini dulu.');
   const p=proses({m:S.m,ts:Date.now()});
   const body=JSON.stringify({v:1,code,nama:S.a.nama||'',kategori:S.a.kategori||'',dealer:S.a.dealer||'',wa:S.a.wa||'',n:answered(),mnt:p.mnt});let ok=false;
-  for(let i=0;i<3&&!ok;i++){try{const r=await fetch(SUBMIT_URL,{method:'POST',body,redirect:'follow'});const j=await r.json();ok=!!(j&&j.ok)}catch(e){}if(!ok)await new Promise(r=>setTimeout(r,1500*(i+1)))}
+  for(let i=0;i<3&&!ok;i++){const ctl=window.AbortController?new AbortController():null;const to=setTimeout(()=>{try{ctl&&ctl.abort()}catch(e){}},30000);
+    try{const r=await fetch(SUBMIT_URL,{method:'POST',body,redirect:'follow',signal:ctl?ctl.signal:undefined});const j=await r.json();ok=!!(j&&j.ok)}catch(e){}clearTimeout(to);
+    if(!ok&&i<2){autoUI('wait','⏳ <b>Sinyal lambat, mencoba lagi ('+(i+2)+'/3)…</b> Jangan tutup halaman ini dulu.');await new Promise(r=>setTimeout(r,1500*(i+1)))}}
   autoBusy=false;
   if(ok){store.set(SENT_KEY,{id:codeId(code),at:Date.now()});autoUI('ok','✅ <b>Hasil Anda sudah tersimpan otomatis di server asesor.</b> Anda <b>tidak perlu</b> mengirim kode atau apa pun lagi. Terima kasih, sampai jumpa di tahap berikutnya!')}
   else autoUI('bad','⚠️ <b>Penyimpanan otomatis belum berhasil</b> (biasanya karena sinyal internet). <button class="btn btn-p btn-sm" type="button" id="btnRetry">🔄 Coba simpan lagi</button><br><small>Bila tetap gagal, kirim kode secara manual lewat salah satu cara di bawah.</small>')}
@@ -979,7 +982,7 @@ addEventListener('online',()=>{const c=$('#codeBox')&&$('#codeBox').value;if(c&&
 const _showDone0=showDone;showDone=function(code,ts,ok,quiet){_showDone0(code,ts,ok,quiet);autoSend(code)};
 
 /* ══════════ BOOT ══════════ */
-function flushDraft(){try{clearTimeout(saveT);store.set(DRAFT_KEY,{a:S.a,r:S.r,lvl:S.lvl,max:S.max,done:S.done,m:S.m,ts:Date.now()})}catch(e){}}
+function flushDraft(){if(window._wiped)return;try{clearTimeout(saveT);store.set(DRAFT_KEY,{a:S.a,r:S.r,lvl:S.lvl,max:S.max,done:S.done,m:S.m,ts:Date.now()})}catch(e){}}
 addEventListener('pagehide',flushDraft);addEventListener('beforeunload',flushDraft);
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
 (function(){const ua=navigator.userAgent||'';const inApp=/; wv\)|FBAN|FBAV|Instagram|WhatsApp|Line\//i.test(ua);const h=$('#openHint');if(h&&inApp){h.classList.add('warn');h.innerHTML='⚠️ <b>Anda membuka tautan ini dari dalam WhatsApp.</b> Lebih aman buka di <b>Chrome</b> (Android) atau <b>Safari</b> (iPhone): ketuk ⋮ atau ikon bagikan → <b>Buka di browser</b>. Jawaban tersimpan di browser yang dipakai.'}})();
